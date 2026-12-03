@@ -1,0 +1,56 @@
+name: Build Fruit Blade unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - 'FruitBlade-iOS-project.zip'
+      - '.github/workflows/build-ipa.yml'
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15-intel
+    timeout-minutes: 30
+
+    steps:
+      - name: Check out files
+        uses: actions/checkout@v4
+
+      - name: Unpack iOS project
+        run: |
+          test -f FruitBlade-iOS-project.zip
+          unzip -q FruitBlade-iOS-project.zip
+          test -f FruitBladeIOS/FruitBlade.xcodeproj/project.pbxproj
+
+      - name: Build app for iPhone
+        run: >-
+          xcodebuild
+          -project FruitBladeIOS/FruitBlade.xcodeproj
+          -scheme FruitBlade
+          -configuration Release
+          -sdk iphoneos
+          -derivedDataPath build
+          CODE_SIGNING_ALLOWED=NO
+          CODE_SIGNING_REQUIRED=NO
+          CODE_SIGN_IDENTITY=""
+          build
+
+      - name: Package unsigned IPA
+        run: |
+          APP_PATH="build/Build/Products/Release-iphoneos/FruitBlade.app"
+          test -d "$APP_PATH"
+          mkdir -p "$RUNNER_TEMP/fruit-ipa/Payload"
+          cp -R "$APP_PATH" "$RUNNER_TEMP/fruit-ipa/Payload/FruitBlade.app"
+          (cd "$RUNNER_TEMP/fruit-ipa" && zip -qr "$GITHUB_WORKSPACE/FruitBlade-unsigned.ipa" Payload)
+          test -s "$GITHUB_WORKSPACE/FruitBlade-unsigned.ipa"
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: FruitBlade-unsigned-ipa
+          path: FruitBlade-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 7
